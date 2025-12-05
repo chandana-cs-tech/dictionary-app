@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Dictionary App</title>
+
+<style>
+:root{
+  --bg1:#0f172a; 
+  --bg2:#0b486b; 
+  --accent:#7c3aed; 
+  --muted:rgba(255,255,255,0.75); 
+  --card:rgba(255,255,255,0.06); 
+  --danger:#ef4444;
+}
+
+/* BASE UI (same as your existing UI) */
+body{
+  margin:0;
+  font-family:Inter, sans-serif;
+  background:linear-gradient(135deg,var(--bg1),var(--bg2));
+  color:#fff;
+}
+.wrap{
+  max-width:760px;
+  margin:36px auto;
+  padding:18px;
+}
+h1{ margin:0 0 8px 0; font-size:30px; }
+.description{ color:var(--muted); margin-bottom:12px; }
+
+.search-row{
+  display:flex; gap:8px; align-items:center;
+  background:var(--card); padding:10px; border-radius:12px;
+  transition:0.3s;
+}
+
+input[type="text"]{
+  flex:1; background:transparent; border:0; outline:none; 
+  color:#fff; padding:8px; font-size:16px;
+  transition:0.3s;
+}
+input[type="text"]:focus{
+  box-shadow:0 0 8px var(--accent);
+}
+
+.btn{
+  background:linear-gradient(90deg,#ff7a59,#ff4d86);
+  border:0;padding:10px 14px;border-radius:10px;
+  color:#fff;cursor:pointer;transition:0.3s;
+}
+.btn:hover{
+  transform:scale(1.05);
+}
+
+#micBtn{
+  width:44px;height:44px;border-radius:50%;
+  background:var(--accent);
+  display:flex;align-items:center;justify-content:center;
+  cursor:pointer;font-size:18px;
+  transition:0.3s;
+}
+
+/* Enhanced listening animation */
+#micBtn.listening{
+  animation:micPulse 1s infinite;
+  background:#a855f7;
+}
+@keyframes micPulse{
+  0%{box-shadow:0 0 0 0 rgba(124,58,237,0.6);}
+  70%{box-shadow:0 0 0 16px rgba(124,58,237,0);}
+  100%{box-shadow:0 0 0 0 rgba(124,58,237,0);}
+}
+
+#micBtn:hover{
+  transform:scale(1.1);
+}
+
+#listeningMsg{
+  display:none;color:var(--muted);
+  margin-top:8px; font-style:italic;
+  animation:fadeIn 0.4s ease;
+}
+
+/* RESULTS */
+.results{
+  margin-top:18px; min-height:140px;
+  animation:fadeZoom 0.45s ease;
+}
+@keyframes fadeZoom{
+  from{opacity:0; transform:scale(0.96);}
+  to{opacity:1; transform:scale(1);}
+}
+
+.card{
+  background:rgba(255,255,255,0.06);
+  padding:16px;border-radius:12px;
+  margin-bottom:12px;
+  animation:cardBounce 0.45s ease;
+}
+@keyframes cardBounce{
+  0%{opacity:0;transform:translateY(16px) scale(.95);}
+  60%{opacity:1;transform:translateY(-4px) scale(1.02);}
+  100%{transform:translateY(0) scale(1);}
+}
+
+.part{
+  font-weight:700;color:var(--accent);margin-bottom:8px;
+}
+.def{
+  color:var(--muted);margin-bottom:8px;
+}
+.error{
+  background:rgba(239,68,68,0.12);
+  padding:10px;border-radius:8px;
+  color:var(--danger);font-weight:600;
+  animation:fadeIn 0.4s ease;
+}
+
+@keyframes fadeIn{
+  from{opacity:0;} to{opacity:1;}
+}
+
+/* Did You Mean Suggestions */
+.suggestions{
+  display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;
+  animation:fadeIn 0.4s ease;
+}
+
+.chip{
+  background:rgba(255,255,255,0.08);
+  padding:8px 12px;border-radius:20px;
+  cursor:pointer;transition:0.2s;
+  animation:chipPop 0.35s ease;
+}
+@keyframes chipPop{
+  from{opacity:0;transform:scale(.5);}
+  to{opacity:1;transform:scale(1);}
+}
+.chip:hover{
+  background:var(--accent);color:#fff;transform:scale(1.1);
+}
+
+/* HISTORY */
+.history{
+  margin-top:12px;color:var(--muted);font-size:13px;
+  animation:fadeIn 0.35s ease;
+}
+.history span{
+  cursor:pointer;color:#fff;margin-right:10px;text-decoration:underline;
+  transition:0.3s;
+}
+.history span:hover{
+  color:var(--accent);
+}
+</style>
+</head>
+
+<body>
+<div class="wrap">
+  <h1>Dictionary</h1>
+  <div class="description">Type a word or click the mic to speak</div>
+
+  <!-- SEARCH -->
+  <div>
+    <div class="search-row">
+      <input id="wordInput" type="text" placeholder="Type a word..." />
+      <button id="searchBtn" class="btn">Search</button>
+      <div id="micBtn">🎤</div>
+    </div>
+    <div id="listeningMsg">🎧 Listening…</div>
+  </div>
+
+  <!-- RESULTS -->
+  <div id="results" class="results">Type a word and press Search</div>
+
+  <!-- HISTORY -->
+  <div class="history" id="historyRow"></div>
+</div>
+
+<script>
+/* ———— SAME FUNCTIONALITY ———— */
+const API = "/api/dictionary";
+const HISTORY_KEY = 'dict_history_v1';
+const MAX_HISTORY = 3;
+
+function getHistory(){ try { return JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]"); } catch { return []; } }
+function saveHistory(w){ if(!w) return; let arr=getHistory(); arr=arr.filter(x=>x!==w); arr.unshift(w); if(arr.length>MAX_HISTORY) arr=arr.slice(0,MAX_HISTORY); localStorage.setItem(HISTORY_KEY, JSON.stringify(arr)); renderHistory(); }
+function renderHistory(){ const node=document.getElementById('historyRow'); const arr=getHistory(); if(arr.length===0){ node.innerHTML=''; return; } node.innerHTML='Recent: ' + arr.map(w=>`<span onclick="search('${w}')">${w}</span>`).join(''); }
+
+async function search(word){
+  if(!word || !word.trim()) return;
+  const results = document.getElementById('results');
+  results.innerHTML = 'Loading...';
+
+  try{
+    const res = await fetch(API + '/' + encodeURIComponent(word));
+    const data = await res.json();
+    results.innerHTML = '';
+
+    const first = data.result && data.result[0];
+    if(first){
+      saveHistory(word);
+      renderFirst(first);
+    } else {
+      results.innerHTML = `<div class="error">Word not found.</div>`;
+      if(data.spellcheck && data.spellcheck.length){
+        const sug = document.createElement('div');
+        sug.className = 'suggestions';
+        data.spellcheck.forEach(s=>{
+          const chip = document.createElement('div');
+          chip.className='chip'; chip.innerText = s;
+          chip.onclick = ()=>{ document.getElementById('wordInput').value = s; search(s); };
+          sug.appendChild(chip);
+        });
+        results.appendChild(sug);
+      }
+    }
+  }catch(e){
+    results.innerHTML = '<div class="error">Network error. Try again.</div>';
+  }
+}
+
+function renderFirst(obj){
+  const r = document.getElementById('results');
+  r.innerHTML = `<h2 style="margin:0 0 8px 0">${escapeHtml(obj.word || '')}</h2>`;
+  (obj.meanings || []).slice(0,5).forEach(m=>{
+    const card = document.createElement('div'); 
+    card.className='card';
+    const part = `<div class="part">${escapeHtml(m.partOfSpeech || '')}</div>`;
+    const defs = (m.definitions || []).slice(0,4).map(d=>`
+      <div class="def">
+        • ${escapeHtml(d.definition || '')}
+        ${d.example ? `<div style="color:var(--muted);font-style:italic;margin-left:10px;">
+          Example: ${escapeHtml(d.example)}
+        </div>` : ''}
+      </div>`).join('');
+    card.innerHTML = part + defs;
+    r.appendChild(card);
+  });
+}
+
+function escapeHtml(s){ if(!s) return ''; return s.replace(/[&<>"']/g, m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
+
+document.getElementById('searchBtn').onclick = ()=> search(document.getElementById('wordInput').value);
+document.getElementById('wordInput').addEventListener('keydown', e=>{ if(e.key==='Enter') search(e.target.value); });
+
+renderHistory();
+
+/* VOICE SEARCH */
+const mic = document.getElementById('micBtn');
+const listeningMsg = document.getElementById('listeningMsg');
+
+if (window.SpeechRecognition || window.webkitSpeechRecognition) {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const recognition = new SR();
+  recognition.lang = 'en-US';
+  recognition.interimResults = false;
+  recognition.maxAlternatives = 1;
+
+  recognition.onstart = () => {
+    mic.classList.add('listening');
+    listeningMsg.style.display = 'block';
+  };
+  recognition.onend = () => {
+    mic.classList.remove('listening');
+    listeningMsg.style.display = 'none';
+  };
+  recognition.onresult = (event) => {
+    const spoken = event.results[0][0].transcript;
+    document.getElementById('wordInput').value = spoken;
+    search(spoken);
+  };
+
+  mic.onclick = () => {
+    try { recognition.start(); } 
+    catch (err) {}
+  };
+} 
+else {
+  mic.onclick = ()=> alert('Voice search not supported in this browser.');
+}
+</script>
+
+</body>
+</html>
